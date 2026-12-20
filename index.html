@@ -233,12 +233,13 @@
 </div>
 
 <section id="intro" class="intro">
-  <p class="label"><span class="who">My girl</span>new message</p>
+  <p class="label"><span class="who who-small">Mohidil</span>new message</p>
   <button id="open" class="cta" type="button">Open convert</button>
 </section>
 
 <section id="message" class="message" aria-live="polite" hidden>
-  <p class="for">for you<span class="sr-only">, <span class="who">My girl</span></span></p>
+  <p class="for">for you<span class="sr-only">, <span class="who">I Love You
+  </span></span></p>
   <div class="actions">
     <button id="replay" class="chip plain" type="button">Retry</button>
   </div>
@@ -251,7 +252,8 @@
   const TAU = Math.PI * 2;
   const MONO = '"JetBrains Mono", ui-monospace, Menlo, monospace';
   const SCRIPT = '"Pinyon Script", "Snell Roundhand", "Apple Chancery", cursive';
-  const DEFAULT_NAME = 'My girl';
+  const DEFAULT_NAME = 'I Love You';
+  const SMALL_NAME = 'Mohidil'; // the small name under the rose, shown with the default name
   const stage = document.getElementById('stage');
   const sky = document.getElementById('sky');
   const ctx = stage.getContext('2d');
@@ -303,8 +305,9 @@
     fs: 11, cellW: 7, cellH: 12,         // ASCII grid
   };
   let particles = [], stars = [], petals = [];
-  let nBig = 0, nameAspect = 0.42, currentName = DEFAULT_NAME;
+  let nBig = 0, nSmall = 0, nameAspect = 0.42, smallAspect = 0.42, currentName = DEFAULT_NAME, smallName = SMALL_NAME;
   let nameMetrics = null, namePts = [], sparkles = [];
+  let smallMetrics = null, smallPts = [], smallSparkles = [];
   let bigA = 0, smallA = 0, namePulse = 1; // opacity of the crisp big / small name, heartbeat scale
   let grid = new Uint32Array(1), gridCols = 1, gridRows = 1, stamp = 0;
   let phase = 'loading', phaseStart = 0, vortexStart = 0, now = 0;
@@ -567,8 +570,8 @@
     } else if ((phase === 'vortex' && (p.n || p.r)) || (phase === 'name' && p.n)) {
       p.c = Math.random() < 0.16 ? GOLD : ROSE + 2;
       p.g = p.n ? p.n.g : p.r.g; p.a = 0.95;
-    } else if (phase === 'rose' && p.small && p.n) {
-      p.g = p.n.g; p.a = 1;
+    } else if (phase === 'rose' && p.small && p.s) {
+      p.g = p.s.g; p.a = 1;
     } else if (phase === 'rose' && p.r) {
       p.g = p.r.g; p.a = 1;
     } else {
@@ -619,7 +622,14 @@
     nameMetrics = metrics;
     namePts = pts;
     particles.forEach((p, i) => { p.n = pts[i] || null; });
-    sparkles = Array.from({ length: 18 }, makeSparkle);
+    sparkles = Array.from({ length: 18 }, () => makeSparkle(namePts));
+    // the small name under the rose is its own word, so it gets its own points
+    const small = sampleName(smallName, nSmall);
+    smallAspect = small.aspect;
+    smallMetrics = small.metrics;
+    smallPts = small.pts;
+    particles.forEach((p, i) => { p.s = i < nSmall ? smallPts[i] || null : null; });
+    smallSparkles = Array.from({ length: 8 }, () => makeSparkle(smallPts));
     layoutName();
   }
 
@@ -629,8 +639,8 @@
     geo.forY = geo.rby + 1.6 * geo.S + 12;
     const nameTop = geo.forY + 34;
     const room = H - nameTop - 76; // keep clear of the replay button
-    geo.nw = Math.max(80, Math.min(W * 0.62, 440, room / nameAspect));
-    geo.ncy = nameTop + (geo.nw * nameAspect) / 2;
+    geo.nw = Math.max(80, Math.min(W * 0.62, 440, room / smallAspect));
+    geo.ncy = nameTop + (geo.nw * smallAspect) / 2;
     body.style.setProperty('--ny', `${geo.bcy}px`);
     body.style.setProperty('--for-y', `${Math.round(geo.forY)}px`);
   }
@@ -648,7 +658,10 @@
   // Her name: "My girl" by default, or whatever follows # in the link (…#Malika)
   function applyName() {
     currentName = readName();
+    // with the default name the small name under the rose stays "Mohidil"; a name in the link is used for both
+    smallName = currentName === DEFAULT_NAME ? SMALL_NAME : currentName;
     for (const el of document.querySelectorAll('.who')) el.textContent = currentName;
+    for (const el of document.querySelectorAll('.who-small')) el.textContent = smallName;
     if (fontReady) buildNameTargets();
   }
 
@@ -765,11 +778,11 @@
         p.sz = 0.85 + 0.45 * wave;
         k = 0.026 + p.kv * 0.02;
         damp = 0.86;
-      } else if (phase === 'rose' && p.small && p.n) {
-        tx = W / 2 + p.n.u * geo.nw;
-        ty = geo.ncy + p.n.v * geo.nw;
-        const wave = Math.pow(Math.max(0, Math.cos(p.n.u * 7 - now * 1.6)), 12);
-        p.c = p.n.c;
+      } else if (phase === 'rose' && p.small && p.s) {
+        tx = W / 2 + p.s.u * geo.nw;
+        ty = geo.ncy + p.s.v * geo.nw;
+        const wave = Math.pow(Math.max(0, Math.cos(p.s.u * 7 - now * 1.6)), 12);
+        p.c = p.s.c;
         p.da = (0.65 + 0.45 * wave) * (1 - 0.4 * smallA);
         p.sz = 0.45 + 0.3 * wave; // smaller sprites keep the small script legible
         k = 0.022 + p.kv * 0.018;
@@ -878,9 +891,9 @@
     sctx.globalAlpha = 1;
   }
 
-  function makeSparkle() {
+  function makeSparkle(pts) {
     return {
-      i: (Math.random() * Math.max(1, namePts.length)) | 0,
+      i: (Math.random() * Math.max(1, pts.length)) | 0,
       t0: now + Math.random() * 1.4,
       life: 0.7 + Math.random() * 0.8,
       r: 0.5 + Math.random() * 0.8,
@@ -888,8 +901,8 @@
   }
 
   // The name in crisp script, placed exactly where its particles sit: rose-gold fill, glow and a light sweep
-  function drawNameText(cx, cy, width, alpha) {
-    const m = nameMetrics, scale = width / m.tw, size = m.fontPx * scale;
+  function drawNameText(cx, cy, width, alpha, m, text) {
+    const scale = width / m.tw, size = m.fontPx * scale;
     const ox = cx - ((m.right - m.left) / 2) * scale;
     const oy = cy - ((m.desc - m.asc) / 2) * scale;
     const x0 = cx - width / 2, x1 = cx + width / 2;
@@ -905,10 +918,10 @@
     fctx.shadowColor = 'rgba(255, 64, 108, 0.9)';
     fctx.globalAlpha = alpha * 0.55;
     fctx.shadowBlur = size * 0.5 * dpr;
-    fctx.fillText(currentName, ox, oy);
+    fctx.fillText(text, ox, oy);
     fctx.globalAlpha = alpha;
     fctx.shadowBlur = size * 0.14 * dpr;
-    fctx.fillText(currentName, ox, oy);
+    fctx.fillText(text, ox, oy);
     fctx.shadowBlur = 0;
 
     const s = ((now * 0.32) % 1.5) - 0.25; // the sweep crosses the name, then rests off the edge
@@ -921,24 +934,24 @@
       sweep.addColorStop(clamp(s + band), 'rgba(255,255,255,0)');
       sweep.addColorStop(1, 'rgba(255,255,255,0)');
       fctx.fillStyle = sweep;
-      fctx.fillText(currentName, ox, oy);
+      fctx.fillText(text, ox, oy);
     }
     fctx.globalAlpha = 1;
   }
 
   // Four-point twinkles that pop on random spots of the letters
-  function drawSparkles(cx, cy, width, alpha) {
+  function drawSparkles(cx, cy, width, alpha, pts, list) {
     fctx.globalCompositeOperation = 'lighter';
     fctx.fillStyle = '#ffffff';
     const unit = Math.max(4, width / 60);
-    for (const sp of sparkles) {
+    for (const sp of list) {
       const t = (now - sp.t0) / sp.life;
       if (t < 0) continue;
       if (t > 1) {
-        Object.assign(sp, makeSparkle());
+        Object.assign(sp, makeSparkle(pts));
         continue;
       }
-      const pt = namePts[sp.i];
+      const pt = pts[sp.i];
       if (!pt) continue;
       const x = cx + pt.u * width, y = cy + pt.v * width;
       const life = Math.sin(Math.PI * t), r = unit * sp.r * life;
@@ -959,11 +972,14 @@
   function drawFx() {
     fctx.clearRect(0, 0, W, H);
     if (!nameMetrics) return;
-    const layers = [[geo.bcy, geo.bw * namePulse, bigA], [geo.ncy, geo.nw, smallA]];
-    for (const [cy, width, alpha] of layers) {
+    const layers = [
+      [geo.bcy, geo.bw * namePulse, bigA, nameMetrics, currentName, namePts, sparkles],
+      [geo.ncy, geo.nw, smallA, smallMetrics, smallName, smallPts, smallSparkles],
+    ];
+    for (const [cy, width, alpha, m, text, pts, list] of layers) {
       if (alpha < 0.01) continue;
-      drawNameText(W / 2, cy, width, alpha);
-      if (!reduceMotion) drawSparkles(W / 2, cy, width, alpha);
+      drawNameText(W / 2, cy, width, alpha, m, text);
+      if (!reduceMotion) drawSparkles(W / 2, cy, width, alpha, pts, list);
     }
   }
 
@@ -1134,7 +1150,8 @@
   // the first nBig write the big name; whoever is left over drifts as dust.
   measure();
   const count = Math.round(Math.min(4200, Math.max(1800, (W * H) / 340)));
-  const nSmall = Math.round(count * 0.2), nRose = Math.round(count * 0.62);
+  nSmall = Math.round(count * 0.2);
+  const nRose = Math.round(count * 0.62);
   nBig = Math.round(count * 0.78);
   particles = Array.from({ length: count }, makeParticle);
   const rosePts = shuffle(buildRose(nRose));
